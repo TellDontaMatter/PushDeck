@@ -109,7 +109,7 @@ def auth_youtube(config):
         sys.exit(1)
 
     scope = "https://www.googleapis.com/auth/youtube.upload"
-    redirect = "urn:ietf:wg:oauth:2.0:oob"
+    redirect = "http://localhost:8765/"
     auth_url = (
         "https://accounts.google.com/o/oauth2/auth?"
         + urllib.parse.urlencode({
@@ -118,10 +118,34 @@ def auth_youtube(config):
             "response_type": "code",
             "scope": scope,
             "access_type": "offline",
+            "prompt": "consent",
         })
     )
     print(f"\nOpen this URL in your browser:\n\n  {auth_url}\n")
-    code = input("Paste the code here: ").strip()
+    print("Waiting for the Google redirect on http://localhost:8765/ ...")
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    captured = {}
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            captured["code"] = (q.get("code") or [""])[0]
+            captured["error"] = (q.get("error") or [""])[0]
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<h1>PushDeck: YouTube connected. You can close this tab.</h1>")
+        def log_message(self, *args):
+            pass
+    server = HTTPServer(("127.0.0.1", 8765), Handler)
+    server.timeout = 300
+    server.handle_request()
+    if captured.get("error"):
+        print(f"Error: Google returned {captured['error']}")
+        sys.exit(1)
+    code = captured.get("code", "")
+    if not code:
+        print("Error: no authorization code received (timed out).")
+        sys.exit(1)
 
     data = urllib.parse.urlencode({
         "code": code,
@@ -136,6 +160,8 @@ def auth_youtube(config):
     with urllib.request.urlopen(req) as r:
         token_data = json.loads(r.read())
 
+    token_data["obtained_at"] = int(datetime.now(timezone.utc).timestamp())
+    token_data["expires_at"] = token_data["obtained_at"] + int(token_data.get("expires_in", 3600))
     token_file = cfg.get("token_file", "youtube_token.json")
     Path(token_file).write_text(json.dumps(token_data, indent=2))
     print(f"YouTube token saved to {token_file}")
