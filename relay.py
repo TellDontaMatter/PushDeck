@@ -58,21 +58,46 @@ def post_x(text, cfg):
 
 # ── YouTube ───────────────────────────────────────────────────────────────────
 
-def post_youtube(video_path, title, description, cfg):
-    """Upload a video to YouTube using stored OAuth token."""
+def _youtube_access_token(cfg):
+    """Return a live access token, refreshing and re-saving when expired."""
     token_file = cfg.get("token_file", "youtube_token.json")
     if not os.path.exists(token_file):
         raise RuntimeError(f"YouTube token file not found: {token_file}. "
                            "Run: python3 pushdeck.py auth youtube")
-
     with open(token_file) as f:
         token_data = json.load(f)
-    access_token = token_data["access_token"]
+    if token_data.get("expires_at", 0) > time.time() + 60 and token_data.get("access_token"):
+        return token_data["access_token"]
+    refresh = token_data.get("refresh_token")
+    if not refresh:
+        raise RuntimeError("YouTube token has no refresh_token. "
+                           "Run: python3 pushdeck.py auth youtube")
+    data = urllib.parse.urlencode({
+        "client_id": cfg["client_id"],
+        "client_secret": cfg["client_secret"],
+        "refresh_token": refresh,
+        "grant_type": "refresh_token",
+    }).encode()
+    req = urllib.request.Request("https://oauth2.googleapis.com/token", data=data)
+    with urllib.request.urlopen(req) as resp:
+        fresh = json.loads(resp.read())
+    token_data["access_token"] = fresh["access_token"]
+    token_data["expires_at"] = int(time.time()) + int(fresh.get("expires_in", 3600))
+    if fresh.get("refresh_token"):
+        token_data["refresh_token"] = fresh["refresh_token"]
+    with open(token_file, "w") as f:
+        json.dump(token_data, f, indent=2)
+    return token_data["access_token"]
+
+
+def post_youtube(video_path, title, description, cfg, privacy="private"):
+    """Upload a video to YouTube using stored OAuth token."""
+    access_token = _youtube_access_token(cfg)
 
     # Resumable upload
     meta = json.dumps({
         "snippet": {"title": title, "description": description},
-        "status": {"privacyStatus": "public"},
+        "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False},
     }).encode()
 
     init_url = ("https://www.googleapis.com/upload/youtube/v3/videos"
@@ -185,7 +210,8 @@ def dispatch(post, config):
         return post_x(post["text"], cfg)
     elif platform == "youtube":
         return post_youtube(post["media"], post["title"],
-                            post.get("text", ""), cfg)
+                            post.get("text", ""), cfg,
+                            post.get("privacy", "private"))
     elif platform == "facebook":
         return post_facebook(post["text"], cfg, post.get("media"))
     elif platform == "instagram":
