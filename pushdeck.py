@@ -35,7 +35,7 @@ def load_config():
     if not CONFIG_FILE.exists():
         print(f"Error: {CONFIG_FILE} not found. Copy config.example.json and fill in your credentials.")
         sys.exit(1)
-    return json.loads(CONFIG_FILE.read_text())
+    return json.loads(CONFIG_FILE.read_text(encoding="utf-8-sig"))
 
 
 # ── Queue ─────────────────────────────────────────────────────────────────────
