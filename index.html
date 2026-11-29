@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PushDeck</title>
+<style>
+  :root {
+    --bg: #0d0d0f;
+    --surface: #18181b;
+    --border: #27272a;
+    --text: #f4f4f5;
+    --muted: #71717a;
+    --accent: #6366f1;
+    --green: #22c55e;
+    --red: #ef4444;
+    --yellow: #eab308;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 14px; }
+  header { padding: 20px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  header h1 { font-size: 18px; font-weight: 700; letter-spacing: -.3px; }
+  header span { color: var(--muted); font-size: 12px; }
+  .container { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+  .toolbar { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+  .btn { padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-size: 13px; transition: background .15s; }
+  .btn:hover { background: var(--border); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { opacity: .85; }
+  select { padding: 7px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 13px; }
+  .queue { display: flex; flex-direction: column; gap: 8px; }
+  .post { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; }
+  .post-id { color: var(--muted); font-size: 11px; min-width: 28px; padding-top: 2px; }
+  .post-body { }
+  .post-platform { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; margin-bottom: 4px; }
+  .post-text { line-height: 1.5; word-break: break-word; }
+  .post-meta { color: var(--muted); font-size: 11px; margin-top: 6px; }
+  .post-actions { display: flex; gap: 6px; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+  .badge.pending { background: #27272a; color: var(--muted); }
+  .badge.approved { background: #14532d; color: var(--green); }
+  .badge.sent { background: #1e3a5f; color: #60a5fa; }
+  .badge.failed { background: #450a0a; color: var(--red); }
+  .platform-x { color: #e7e7e7; }
+  .platform-youtube { color: #ff4444; }
+  .platform-facebook { color: #4a90d9; }
+  .platform-instagram { color: #c084fc; }
+  .platform-tiktok { color: #2dd4bf; }
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 100; align-items: center; justify-content: center; }
+  .modal-bg.open { display: flex; }
+  .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 24px; width: min(480px, 94vw); }
+  .modal h2 { font-size: 16px; margin-bottom: 16px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+  .field input, .field textarea, .field select { width: 100%; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; font-family: inherit; }
+  .field textarea { resize: vertical; min-height: 90px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  .empty { text-align: center; color: var(--muted); padding: 48px 0; }
+  #status-bar { font-size: 12px; color: var(--muted); margin-bottom: 16px; }
+  #gh-setup { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 20px; }
+  #gh-setup h3 { font-size: 13px; margin-bottom: 10px; }
+  #gh-setup .field { margin-bottom: 8px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>PushDeck</h1>
+  <span id="last-sync">—</span>
+</header>
+
+<div class="container">
+
+  <div id="gh-setup">
+    <h3>GitHub Queue Source</h3>
+    <div class="field">
+      <label>GitHub PAT (needs repo read/write)</label>
+      <input type="password" id="gh-token" placeholder="ghp_..." oninput="saveLocal()">
+    </div>
+    <div class="field">
+      <label>Repo (owner/name)</label>
+      <input type="text" id="gh-repo" placeholder="TellDontaMatter/PushDeck" oninput="saveLocal()">
+    </div>
+    <div style="display:flex;gap:8px;margin-top:4px">
+      <button class="btn primary" onclick="loadQueue()">Load Queue</button>
+      <button class="btn" onclick="toggleSetup()">Hide</button>
+    </div>
+  </div>
+
+  <div id="status-bar"></div>
+
+  <div class="toolbar">
+    <button class="btn primary" onclick="openModal()">+ Add Post</button>
+    <select id="filter-platform" onchange="renderQueue()">
+      <option value="">All platforms</option>
+      <option value="x">X</option>
+      <option value="youtube">YouTube</option>
+      <option value="facebook">Facebook</option>
+      <option value="instagram">Instagram</option>
+      <option value="tiktok">TikTok</option>
+    </select>
+    <select id="filter-status" onchange="renderQueue()">
+      <option value="">All statuses</option>
+      <option value="pending">Pending</option>
+      <option value="approved">Approved</option>
+      <option value="sent">Sent</option>
+      <option value="failed">Failed</option>
+    </select>
+    <button class="btn" onclick="loadQueue()">↻ Refresh</button>
+  </div>
+
+  <div class="queue" id="queue-list"></div>
+</div>
+
+<!-- Add Post Modal -->
+<div class="modal-bg" id="modal">
+  <div class="modal">
+    <h2>Add Post</h2>
+    <div class="field">
+      <label>Platform</label>
+      <select id="new-platform">
+        <option value="x">X</option>
+        <option value="youtube">YouTube</option>
+        <option value="facebook">Facebook</option>
+        <option value="instagram">Instagram</option>
+        <option value="tiktok">TikTok</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Text / Caption</label>
+      <textarea id="new-text" placeholder="What are you posting?"></textarea>
+    </div>
+    <div class="field">
+      <label>Title (YouTube / TikTok)</label>
+      <input type="text" id="new-title" placeholder="Optional">
+    </div>
+    <div class="field">
+      <label>Media path / URL</label>
+      <input type="text" id="new-media" placeholder="Optional — local path or https://...">
+    </div>
+    <div class="field">
+      <label>Scheduled (ISO datetime, leave blank for now)</label>
+      <input type="datetime-local" id="new-scheduled">
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn primary" onclick="addPost()">Add to Queue</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const QUEUE_PATH = "queue.json";
+let queue = [];
+
+function saveLocal() {
+  localStorage.setItem("pd_token", document.getElementById("gh-token").value);
+  localStorage.setItem("pd_repo", document.getElementById("gh-repo").value);
+}
+
+function loadLocal() {
+  try {
+    document.getElementById("gh-token").value = localStorage.getItem("pd_token") || "";
+    document.getElementById("gh-repo").value = localStorage.getItem("pd_repo") || "";
+  } catch(e) {}
+}
+
+function toggleSetup() {
+  document.getElementById("gh-setup").style.display = "none";
+}
+
+function getHeaders() {
+  const token = document.getElementById("gh-token").value.trim();
+  return {
+    "Authorization": `Bearer ${token}`,
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+}
+
+function repoApi(path) {
+  const repo = document.getElementById("gh-repo").value.trim() || "TellDontaMatter/PushDeck";
+  return `https://api.github.com/repos/${repo}/contents/${path}`;
+}
+
+async function loadQueue() {
+  setStatus("Loading…");
+  try {
+    const r = await fetch(repoApi(QUEUE_PATH), { headers: getHeaders() });
+    if (!r.ok) throw new Error(`GitHub ${r.status}`);
+    const data = await r.json();
+    queue = JSON.parse(atob(data.content.replace(/\n/g, "")));
+    document.getElementById("last-sync").textContent = "Last sync: " + new Date().toLocaleTimeString();
+    setStatus(`${queue.length} posts loaded.`);
+    renderQueue();
+  } catch(e) {
+    setStatus("Error: " + e.message);
+  }
+}
+
+async function saveQueue() {
+  const repo = document.getElementById("gh-repo").value.trim() || "TellDontaMatter/PushDeck";
+  // Get current SHA
+  let sha = null;
+  try {
+    const r = await fetch(repoApi(QUEUE_PATH), { headers: getHeaders() });
+    if (r.ok) sha = (await r.json()).sha;
+  } catch(e) {}
+
+  const content = btoa(unescape(encodeURIComponent(JSON.stringify(queue, null, 2))));
+  const body = JSON.stringify({
+    message: `update queue ${new Date().toISOString()}`,
+    content,
+    ...(sha ? { sha } : {}),
+  });
+  const r = await fetch(repoApi(QUEUE_PATH), {
+    method: "PUT",
+    headers: { ...getHeaders(), "Content-Type": "application/json" },
+    body,
+  });
+  if (!r.ok) throw new Error(`Save failed: ${r.status}`);
+}
+
+function nextId() {
+  return queue.length ? Math.max(...queue.map(p => p.id)) + 1 : 1;
+}
+
+function setStatus(msg) {
+  document.getElementById("status-bar").textContent = msg;
+}
+
+function renderQueue() {
+  const fp = document.getElementById("filter-platform").value;
+  const fs = document.getElementById("filter-status").value;
+  let rows = queue.filter(p => (!fp || p.platform === fp) && (!fs || p.status === fs));
+  rows = rows.slice().sort((a, b) => a.scheduled < b.scheduled ? -1 : 1);
+
+  const el = document.getElementById("queue-list");
+  if (!rows.length) {
+    el.innerHTML = '<div class="empty">Queue is empty.</div>';
+    return;
+  }
+  el.innerHTML = rows.map(p => `
+    <div class="post">
+      <div class="post-id">#${p.id}</div>
+      <div class="post-body">
+        <div class="post-platform platform-${p.platform}">${p.platform.toUpperCase()}</div>
+        <div class="post-text">${escHtml(p.text || p.title || "")}</div>
+        ${p.media ? `<div class="post-meta">📎 ${escHtml(p.media)}</div>` : ""}
+        <div class="post-meta">${p.scheduled || ""} &nbsp;·&nbsp; <span class="badge ${p.status}">${p.status}</span></div>
+      </div>
+      <div class="post-actions">
+        ${p.status === "pending" ? `<button class="btn" onclick="approve(${p.id})">Approve</button>` : ""}
+        <button class="btn" onclick="deletePost(${p.id})" style="color:var(--red)">✕</button>
+      </div>
+    </div>
+  `).join("");
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+async function approve(id) {
+  const p = queue.find(x => x.id === id);
+  if (!p) return;
+  p.status = "approved";
+  renderQueue();
+  try {
+    await saveQueue();
+    setStatus(`#${id} approved and saved.`);
+  } catch(e) {
+    setStatus("Save failed: " + e.message);
+  }
+}
+
+async function deletePost(id) {
+  if (!confirm(`Delete post #${id}?`)) return;
+  queue = queue.filter(p => p.id !== id);
+  renderQueue();
+  try {
+    await saveQueue();
+    setStatus(`#${id} deleted.`);
+  } catch(e) {
+    setStatus("Save failed: " + e.message);
+  }
+}
+
+function openModal() {
+  document.getElementById("new-scheduled").value = new Date(Date.now() + 5*60000)
+    .toISOString().slice(0,16);
+  document.getElementById("modal").classList.add("open");
+}
+
+function closeModal() {
+  document.getElementById("modal").classList.remove("open");
+}
+
+async function addPost() {
+  const platform = document.getElementById("new-platform").value;
+  const text = document.getElementById("new-text").value.trim();
+  const title = document.getElementById("new-title").value.trim();
+  const media = document.getElementById("new-media").value.trim();
+  const scheduled = document.getElementById("new-scheduled").value;
+  if (!text && !title) { alert("Add some text or a title."); return; }
+
+  const post = {
+    id: nextId(),
+    platform,
+    text,
+    scheduled: scheduled || new Date().toISOString().slice(0,19),
+    status: "pending",
+    created: new Date().toISOString(),
+  };
+  if (title) post.title = title;
+  if (media) post.media = media;
+
+  queue.push(post);
+  renderQueue();
+  closeModal();
+  document.getElementById("new-text").value = "";
+  document.getElementById("new-title").value = "";
+  document.getElementById("new-media").value = "";
+
+  try {
+    await saveQueue();
+    setStatus(`Post #${post.id} added.`);
+  } catch(e) {
+    setStatus("Save failed: " + e.message);
+  }
+}
+
+document.getElementById("modal").addEventListener("click", e => {
+  if (e.target === document.getElementById("modal")) closeModal();
+});
+
+loadLocal();
+loadQueue();
+</script>
+</body>
+</html>

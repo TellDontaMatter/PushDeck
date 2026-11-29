@@ -1,0 +1,29 @@
+{
+  "github": {
+    "token": "YOUR_GITHUB_PAT",
+    "repo": "TellDontaMatter/PushDeck",
+    "queue_path": "queue.json"
+  },
+  "x": {
+    "api_key": "YOUR_X_API_KEY",
+    "api_secret": "YOUR_X_API_SECRET",
+    "access_token": "YOUR_X_ACCESS_TOKEN",
+    "access_secret": "YOUR_X_ACCESS_SECRET"
+  },
+  "youtube": {
+    "client_id": "YOUR_GOOGLE_CLIENT_ID",
+    "client_secret": "YOUR_GOOGLE_CLIENT_SECRET",
+    "token_file": "youtube_token.json"
+  },
+  "facebook": {
+    "page_id": "YOUR_PAGE_ID",
+    "access_token": "YOUR_PAGE_ACCESS_TOKEN"
+  },
+  "instagram": {
+    "account_id": "YOUR_IG_ACCOUNT_ID",
+    "access_token": "YOUR_IG_ACCESS_TOKEN"
+  },
+  "tiktok": {
+    "access_token": "YOUR_TIKTOK_ACCESS_TOKEN"
+  }
+}
